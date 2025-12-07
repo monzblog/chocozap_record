@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ChocoZAP Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Noto+Sans+JP:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #111827; /* gray-900 */
+            color: #f3f4f6; /* gray-100 */
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* カスタムスクロールバー非表示 */
+        ::-webkit-scrollbar {
+            width: 0px;
+            background: transparent;
+        }
+
+        /* Body Map Styles */
+        .muscle-group {
+            fill: #374151; /* gray-700 inactive */
+            transition: fill 0.5s ease;
+            cursor: pointer;
+        }
+        .muscle-group:hover {
+            opacity: 0.8;
+        }
+
+        /* Date Picker Customization */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+        .date-picker-wrapper {
+            position: relative;
+        }
+
+        /* Screenshot Mode Styles */
+        body.screenshot-mode .hide-on-screenshot {
+            display: none !important;
+        }
+        body.screenshot-mode {
+            background-color: #000000;
+        }
+        body.screenshot-mode .app-container {
+            border: 2px solid #fbbf24; /* amber-400 */
+            padding: 16px;
+            border-radius: 0;
+            max-width: 100%;
+            margin: 0;
+            min-height: 100vh;
+        }
+        /* スクショモード時のメニュー強調 */
+        body.screenshot-mode .machine-card {
+            background-color: #1f2937;
+            border-left: 3px solid #fbbf24;
+            margin-bottom: 4px;
+            padding: 4px 8px;
+            min-height: 36px;
+        }
+        /* 未実施（0回）の場合のスタイル（表示する場合） */
+        body.screenshot-mode .machine-card.inactive-card {
+            border-left: 3px solid #4b5563;
+            opacity: 0.6;
+        }
+        
+        body.screenshot-mode .machine-card-name {
+            font-size: 0.9rem;
+            color: #fff;
+        }
+        body.screenshot-mode .machine-card-val {
+            font-size: 1.1rem;
+        }
+        
+        /* Animation */
+        .btn-active:active {
+            transform: scale(0.95);
+        }
+
+        /* Modal */
+        .modal-overlay {
+            background-color: rgba(0,0,0,0.8);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-20">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-40 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-2 hide-on-screenshot">
+        <div class="flex justify-between items-center max-w-md mx-auto">
+            <div>
+                <h1 class="text-base font-bold text-yellow-400"><i class="fas fa-bolt mr-2"></i>CZ TRACKER</h1>
+                
+                <!-- Date Selector -->
+                <div class="flex items-center gap-2 mt-0.5 text-gray-300">
+                    <button onclick="changeDate(-1)" class="w-6 h-6 flex items-center justify-center bg-gray-800 rounded hover:bg-gray-700 btn-active">
+                        <i class="fas fa-chevron-left text-xs"></i>
+                    </button>
+                    
+                    <div class="date-picker-wrapper relative">
+                        <div id="currentDateDisplay" class="text-xs font-mono font-bold border-b border-dashed border-gray-600">Loading...</div>
+                        <input type="date" id="dateInput" class="absolute inset-0 opacity-0 w-full h-full cursor-pointer" onchange="onDatePicked(this.value)">
+                    </div>
+
+                    <button onclick="changeDate(1)" class="w-6 h-6 flex items-center justify-center bg-gray-800 rounded hover:bg-gray-700 btn-active">
+                        <i class="fas fa-chevron-right text-xs"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <div class="text-right">
+                    <div class="text-lg font-bold font-mono" id="totalSets">0</div>
+                    <div class="text-[9px] text-gray-500 uppercase tracking-wider">Total Actions</div>
+                </div>
+                <!-- Settings Button -->
+                <button onclick="toggleSettings()" class="w-8 h-8 rounded-full bg-gray-800 text-gray-400 hover:text-white flex items-center justify-center">
+                    <i class="fas fa-cog"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Screenshot Mode Header -->
+    <div id="ssHeader" class="hidden p-4 text-center bg-black border-b border-gray-800 mb-2">
+        <div class="text-yellow-400 font-bold text-xl tracking-wider">TRAINING LOG</div>
+        <div id="ssDateDisplay" class="text-gray-400 font-mono text-sm mb-1"></div>
+        <div class="text-[10px] text-gray-600 font-mono">CALORIES ESTIMATED FOR 52KG MALE</div>
+        
+        <!-- Controls for Screenshot layout -->
+        <div class="flex justify-center flex-wrap gap-4 mt-2 hide-on-screenshot-controls" style="opacity: 0.6;">
+            <label class="flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer">
+                <input type="checkbox" id="showBodyToggle" checked onchange="toggleSSView()" class="accent-yellow-400"> 人体図
+            </label>
+            <label class="flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer">
+                <input type="checkbox" id="showGraphToggle" checked onchange="toggleSSView()" class="accent-yellow-400"> グラフ
+            </label>
+            <label class="flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer">
+                <!-- Default Unchecked: Hide inactive items -->
+                <input type="checkbox" id="showAllItemsToggle" onchange="renderAll()" class="accent-yellow-400"> 未実施も表示
+            </label>
+        </div>
+    </div>
+
+    <div class="app-container max-w-md mx-auto p-2 space-y-2">
+
+        <!-- 1. Body Visualizer & Today's Summary -->
+        <div id="visualsContainer" class="flex gap-2 transition-all duration-300">
+            <!-- SVG Body Map -->
+            <div id="bodyMapCard" class="relative w-1/2 bg-gray-800 rounded-lg p-1 shadow-lg flex items-center justify-center border border-gray-700">
+                <svg viewBox="0 0 200 400" class="h-32 w-full drop-shadow-xl">
+                    <!-- Head -->
+                    <circle cx="100" cy="40" r="25" fill="#4B5563" />
+                    <path d="M75 40 Q100 80 125 40 L115 65 L85 65 Z" fill="#4B5563"/>
+
+                    <!-- Shoulders (Deltoids) -->
+                    <circle id="vis-shoulders-l" class="muscle-group" cx="65" cy="75" r="18" />
+                    <circle id="vis-shoulders-r" class="muscle-group" cx="135" cy="75" r="18" />
+
+                    <!-- Chest (Pectorals) -->
+                    <path id="vis-chest" class="muscle-group" d="M80 70 L120 70 L115 110 L85 110 Z" rx="5" />
+
+                    <!-- Arms (Biceps/Triceps) -->
+                    <rect id="vis-arms-l" class="muscle-group" x="48" y="90" width="16" height="45" rx="8" />
+                    <rect id="vis-arms-r" class="muscle-group" x="136" y="90" width="16" height="45" rx="8" />
+
+                    <!-- Abs (Core) -->
+                    <rect id="vis-abs" class="muscle-group" x="82" y="115" width="36" height="50" rx="5" />
+
+                    <!-- Back (Latissimus) -->
+                    <path id="vis-back-l" class="muscle-group" d="M80 80 L60 110 L80 140 Z" opacity="0.8" />
+                    <path id="vis-back-r" class="muscle-group" d="M120 80 L140 110 L120 140 Z" opacity="0.8" />
+
+                    <!-- Hips/Glutes -->
+                    <path id="vis-glutes" class="muscle-group" d="M75 165 H125 V195 H75 Z" />
+
+                    <!-- Legs (Quads) -->
+                    <rect id="vis-legs-l" class="muscle-group" x="78" y="200" width="20" height="70" rx="8" />
+                    <rect id="vis-legs-r" class="muscle-group" x="102" y="200" width="20" height="70" rx="8" />
+
+                    <!-- Calves -->
+                    <rect id="vis-legs-l2" class="muscle-group" x="80" y="275" width="16" height="50" rx="5" />
+                    <rect id="vis-legs-r2" class="muscle-group" x="104" y="275" width="16" height="50" rx="5" />
+                </svg>
+                
+                <!-- Legend -->
+                <div class="absolute bottom-1 left-2 text-[8px] text-gray-500 flex flex-col gap-0.5">
+                    <div class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-blue-500 mr-1"></span> Start</div>
+                    <div class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400 mr-1"></span> Burn</div>
+                    <div class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-red-500 mr-1"></span> Max</div>
+                </div>
+            </div>
+
+            <!-- Stats & Messages -->
+            <div id="statsCard" class="w-1/2 flex flex-col gap-1.5">
+                <div class="stat-card bg-gray-800 p-1.5 rounded-lg border border-gray-700">
+                    <div class="text-[9px] text-gray-400">推定消費 (52kg基準)</div>
+                    <div class="text-base font-bold text-green-400"><span id="totalCals2">0</span> <span class="text-[9px] text-gray-500">kcal</span></div>
+                </div>
+                
+                <div class="stat-card bg-gray-800 p-1.5 rounded-lg border border-gray-700 flex-1">
+                    <div class="flex justify-between items-center mb-1">
+                        <div class="text-[9px] text-gray-400">週間フォーカス</div>
+                    </div>
+                    
+                    <div class="space-y-1.5">
+                        <!-- Upper -->
+                        <div>
+                            <div class="flex justify-between text-[8px] mb-0.5">
+                                <span>Upper</span>
+                                <span class="text-gray-400"><span id="wk-upper" class="text-blue-400 font-bold">0</span>/20</span>
+                            </div>
+                            <div class="h-1 bg-gray-700 rounded-full overflow-hidden">
+                                <div id="bar-upper" class="h-full bg-blue-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <!-- Lower -->
+                        <div>
+                            <div class="flex justify-between text-[8px] mb-0.5">
+                                <span>Lower</span>
+                                <span class="text-gray-400"><span id="wk-lower" class="text-purple-400 font-bold">0</span>/20</span>
+                            </div>
+                            <div class="h-1 bg-gray-700 rounded-full overflow-hidden">
+                                <div id="bar-lower" class="h-full bg-purple-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <!-- Core -->
+                        <div>
+                            <div class="flex justify-between text-[8px] mb-0.5">
+                                <span>Core</span>
+                                <span class="text-gray-400"><span id="wk-core" class="text-yellow-400 font-bold">0</span>/15</span>
+                            </div>
+                            <div class="h-1 bg-gray-700 rounded-full overflow-hidden">
+                                <div id="bar-core" class="h-full bg-yellow-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <!-- Cardio -->
+                        <div>
+                            <div class="flex justify-between text-[8px] mb-0.5">
+                                <span>Cardio</span>
+                                <span class="text-gray-400"><span id="wk-cardio" class="text-green-400 font-bold">0</span>/15km</span>
+                            </div>
+                            <div class="h-1 bg-gray-700 rounded-full overflow-hidden">
+                                <div id="bar-cardio" class="h-full bg-green-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Machine Input List -->
+        <div id="machineList" class="grid grid-cols-1 gap-1">
+            <!-- JS Generates Items Here -->
+        </div>
+
+        <!-- Reset Button Area (Hide on screenshot) -->
+        <div class="hide-on-screenshot text-center pt-2">
+             <button onclick="resetData()" class="text-xs text-red-400 hover:text-red-300 underline" id="resetBtn">リセット</button>
+        </div>
+
+    </div>
+
+    <!-- Floating Action Button for Screenshot -->
+    <button onclick="toggleScreenshotMode()" id="fab" class="fixed bottom-6 right-6 bg-yellow-400 text-gray-900 w-12 h-12 rounded-full shadow-lg flex items-center justify-center text-lg z-40 transition-transform hover:scale-110 btn-active">
+        <i class="fas fa-camera"></i>
+    </button>
+    
+    <!-- Screenshot overlay message -->
+    <div id="screenshotMsg" class="fixed top-20 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded-full text-sm text-white hidden z-50 pointer-events-none text-center leading-relaxed whitespace-nowrap">
+        スクショモード<br><span class="text-xs text-gray-400">上部で表示設定を変更可能</span>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-overlay p-4">
+        <div class="bg-gray-800 rounded-xl max-w-sm w-full p-4 border border-gray-700 shadow-2xl flex flex-col max-h-[90vh]">
+            <h2 class="text-base font-bold text-white mb-3 flex items-center gap-2">
+                <i class="fas fa-sliders-h text-yellow-400"></i> 設定
+            </h2>
+            <div class="overflow-y-auto space-y-1.5 mb-4 pr-1 flex-1">
+                <!-- Data Management Section -->
+                <div class="bg-gray-700 rounded p-3 mb-3">
+                    <h3 class="text-xs font-bold text-gray-300 mb-2 border-b border-gray-600 pb-1"><i class="fas fa-database mr-1"></i> データ管理 (バックアップ/移行)</h3>
+                    <div class="space-y-2">
+                        <button onclick="exportData()" class="w-full bg-blue-600 hover:bg-blue-500 text-white text-xs py-2 rounded font-bold flex items-center justify-center gap-2">
+                            <i class="fas fa-copy"></i> 全データをコピー (バックアップ)
+                        </button>
+                        <p class="text-[10px] text-gray-400">
+                            ※ボタンを押すとデータがコピーされます。メモ帳アプリなどに貼り付けて保存してください。
+                        </p>
+                        
+                        <div class="pt-2 mt-2 border-t border-gray-600">
+                            <details class="text-xs text-gray-300">
+                                <summary class="cursor-pointer hover:text-white">データを復元する</summary>
+                                <div class="mt-2 space-y-2">
+                                    <textarea id="importArea" class="w-full bg-gray-900 border border-gray-600 rounded p-2 text-[10px] text-white h-20" placeholder="ここにバックアップしたテキストを貼り付け..."></textarea>
+                                    <button onclick="importData()" class="w-full bg-red-600 hover:bg-red-500 text-white text-xs py-2 rounded font-bold">
+                                        復元・上書き実行
+                                    </button>
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Display Settings Header -->
+                <h3 class="text-xs font-bold text-gray-300 mb-2 border-b border-gray-600 pb-1"><i class="fas fa-list mr-1"></i> 表示メニュー設定</h3>
+                <div class="text-[10px] text-gray-400 mb-2">目のアイコンで表示切替、矢印で並び替え</div>
+                
+                <div id="settingsList" class="space-y-1.5">
+                    <!-- JS Populates this -->
+                </div>
+            </div>
+            <div class="flex justify-end pt-2 border-t border-gray-700">
+                <button onclick="toggleSettings()" class="px-4 py-2 bg-yellow-400 text-gray-900 rounded-lg font-bold hover:bg-yellow-300 text-xs">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CONFIGURATION ---
+        const USER_WEIGHT = 52.0; // kg
+
+        const machinesSource = [
+            { id: 'shoulder_press', name: 'ショルダープレス', part: 'Upper', icon: 'fa-arrow-up', muscles: ['vis-shoulders-l', 'vis-shoulders-r', 'vis-arms-l', 'vis-arms-r'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=1yDi4LI74QQ' },
+            { id: 'chest_press', name: 'チェストプレス', part: 'Upper', icon: 'fa-dumbbell', muscles: ['vis-chest', 'vis-shoulders-l', 'vis-shoulders-r', 'vis-arms-l', 'vis-arms-r'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=0cMT-lgsKgs' },
+            { id: 'lat_pulldown', name: 'ラットプルダウン', part: 'Upper', icon: 'fa-arrow-down', muscles: ['vis-back-l', 'vis-back-r', 'vis-arms-l', 'vis-arms-r'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=Wh0YlwCaewk' },
+            { id: 'arm_curl', name: 'アームカール', part: 'Upper', icon: 'fa-dumbbell', muscles: ['vis-arms-l', 'vis-arms-r'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=7lGbWosDci0' },
+            { id: 'tricep_press', name: 'ディップス', part: 'Upper', icon: 'fa-hand-rock', muscles: ['vis-arms-l', 'vis-arms-r', 'vis-shoulders-l', 'vis-shoulders-r'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=PK_zscbmdzM' },
+            { id: 'leg_press', name: 'レッグプレス', part: 'Lower', icon: 'fa-shoe-prints', muscles: ['vis-legs-l', 'vis-legs-r', 'vis-glutes', 'vis-legs-l2', 'vis-legs-r2'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=SataSD1zOkk' },
+            { id: 'adduction_in', name: 'アダクション(内)', part: 'Lower', icon: 'fa-compress-arrows-alt', muscles: ['vis-legs-l', 'vis-legs-r', 'vis-glutes'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=VAjnR485EDw' },
+            { id: 'adduction_out', name: 'アダクション(外)', part: 'Lower', icon: 'fa-compress-arrows-alt', muscles: ['vis-legs-l', 'vis-legs-r', 'vis-glutes'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=fqp5QalSuBo' },
+            { id: 'ab_bench', name: 'アブベンチ', part: 'Core', icon: 'fa-chair', muscles: ['vis-abs'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=99EunhcvKkg' },
+            { id: 'treadmill', name: 'トレッドミル', part: 'Cardio', icon: 'fa-running', muscles: ['vis-legs-l', 'vis-legs-r', 'vis-legs-l2', 'vis-legs-r2'], unit: 'km', videoUrl: 'https://www.youtube.com/watch?v=o2dTSs6EqN0' }, 
+            { id: 'bike', name: 'エアロバイク', part: 'Cardio', icon: 'fa-bicycle', muscles: ['vis-legs-l', 'vis-legs-r'], unit: 'km', videoUrl: 'https://www.youtube.com/watch?v=-ijr4LEM9bM' },
+            { id: 'abdominal_trainer', name: 'アブドミナルトレーナー', part: 'Core', icon: 'fa-chair', muscles: ['vis-abs'], unit: 'sets', videoUrl: 'https://www.youtube.com/watch?v=cEZ0UTQqXfo' }
+        ];
+
+        // Weekly Targets
+        const WEEKLY_TARGETS = { 'Upper': 20, 'Lower': 20, 'Core': 15, 'Cardio': 15 };
+
+        // --- 2. STATE MANAGEMENT ---
+        let currentDateObj = new Date();
+        let currentData = {};
+        let currentWeights = {}; 
+        let visibleMachines = {}; 
+        let machineOrder = []; 
+
+        function getDateStr(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+        
+        function getDisplayStr(date) {
+            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            return `${date.getFullYear()}.${date.getMonth()+1}.${date.getDate()} (${days[date.getDay()]})`;
+        }
+
+        function loadData() {
+            const dateKey = getDateStr(currentDateObj);
+            
+            const savedCounts = localStorage.getItem('cz_tracker_' + dateKey);
+            currentData = savedCounts ? JSON.parse(savedCounts) : {};
+            machinesSource.forEach(m => { if(currentData[m.id] === undefined) currentData[m.id] = 0; });
+
+            const savedWeights = localStorage.getItem('cz_tracker_weights_' + dateKey);
+            currentWeights = savedWeights ? JSON.parse(savedWeights) : {};
+            machinesSource.forEach(m => { if(currentWeights[m.id] === undefined) currentWeights[m.id] = 20; });
+
+            const savedPrefs = localStorage.getItem('cz_tracker_prefs');
+            visibleMachines = savedPrefs ? JSON.parse(savedPrefs) : {};
+            machinesSource.forEach(m => { if(visibleMachines[m.id] === undefined) visibleMachines[m.id] = true; });
+
+            const savedOrder = localStorage.getItem('cz_tracker_order');
+            if (savedOrder) {
+                machineOrder = JSON.parse(savedOrder);
+                machinesSource.forEach(m => {
+                    if (!machineOrder.includes(m.id)) machineOrder.push(m.id);
+                });
+            } else {
+                machineOrder = machinesSource.map(m => m.id);
+            }
+        }
+
+        function saveData() {
+            const dateKey = getDateStr(currentDateObj);
+            localStorage.setItem('cz_tracker_' + dateKey, JSON.stringify(currentData));
+            localStorage.setItem('cz_tracker_weights_' + dateKey, JSON.stringify(currentWeights));
+        }
+        
+        function savePrefs() {
+            localStorage.setItem('cz_tracker_prefs', JSON.stringify(visibleMachines));
+            localStorage.setItem('cz_tracker_order', JSON.stringify(machineOrder));
+        }
+
+        function resetData() {
+            if(confirm(`${getDisplayStr(currentDateObj)} の記録をリセットしますか？`)) {
+                const dateKey = getDateStr(currentDateObj);
+                localStorage.removeItem('cz_tracker_' + dateKey);
+                localStorage.removeItem('cz_tracker_weights_' + dateKey);
+                loadData(); 
+                renderAll();
+            }
+        }
+
+        // --- BACKUP & RESTORE FUNCTIONS ---
+        function exportData() {
+            const data = {};
+            // Collect all cz_tracker keys
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key.startsWith('cz_tracker_')) {
+                    data[key] = localStorage.getItem(key);
+                }
+            }
+            // Add prefs
+            if(localStorage.getItem('cz_tracker_prefs')) data['cz_tracker_prefs'] = localStorage.getItem('cz_tracker_prefs');
+            if(localStorage.getItem('cz_tracker_order')) data['cz_tracker_order'] = localStorage.getItem('cz_tracker_order');
+
+            const json = JSON.stringify(data);
+            
+            navigator.clipboard.writeText(json).then(() => {
+                alert("✅ データをコピーしました！\n\nメールの下書きやメモ帳アプリに\n「貼り付け」て保存してください。");
+            }).catch(err => {
+                alert("コピーに失敗しました。権限を確認してください。");
+            });
+        }
+
+        function importData() {
+            const json = document.getElementById('importArea').value;
+            if(!json) {
+                alert("テキストエリアにバックアップデータを貼り付けてください。");
+                return;
+            }
+            
+            if(!confirm("⚠️ 警告: 現在のデータは上書きされ消去されます。\n復元を実行しますか？")) return;
+
+            try {
+                const data = JSON.parse(json);
+                // Simple validation by checking at least one key or object structure
+                if(typeof data !== 'object') throw new Error("Invalid format");
+
+                // Restore
+                Object.keys(data).forEach(key => {
+                    if(key.startsWith('cz_tracker')) {
+                        localStorage.setItem(key, data[key]);
+                    }
+                });
+                
+                alert("✅ 復元が完了しました。ページをリロードします。");
+                location.reload();
+            } catch(e) {
+                alert("❌ エラー: データの形式が正しくありません。\nコピーしたテキストが正しいか確認してください。");
+            }
+        }
+
+
+        function getOrderedMachines() {
+            const map = {};
+            machinesSource.forEach(m => map[m.id] = m);
+            return machineOrder.map(id => map[id]).filter(m => m !== undefined);
+        }
+
+        // --- 3. UI UPDATES ---
+        function updateDateUI() {
+            document.getElementById('currentDateDisplay').textContent = getDisplayStr(currentDateObj);
+            document.getElementById('dateInput').value = getDateStr(currentDateObj);
+            document.getElementById('ssDateDisplay').textContent = getDisplayStr(currentDateObj);
+        }
+
+        function changeDate(delta) {
+            currentDateObj.setDate(currentDateObj.getDate() + delta);
+            updateDateUI();
+            loadData();
+            renderAll();
+        }
+
+        function onDatePicked(val) {
+            if(!val) return;
+            currentDateObj = new Date(val);
+            updateDateUI();
+            loadData();
+            renderAll();
+        }
+
+        function calculateWeeklyStats() {
+            let stats = { 'Upper': 0, 'Lower': 0, 'Core': 0, 'Cardio': 0 };
+            for(let i=0; i<7; i++) {
+                let d = new Date(currentDateObj);
+                d.setDate(d.getDate() - i);
+                const k = 'cz_tracker_' + getDateStr(d);
+                const raw = localStorage.getItem(k);
+                if(raw) {
+                    const data = JSON.parse(raw);
+                    machinesSource.forEach(m => {
+                        const count = data[m.id] || 0;
+                        if(count > 0) stats[m.part] += count;
+                    });
+                }
+            }
+            return stats;
+        }
+
+        // --- 4. SETTINGS & ORDER ---
+        function toggleSettings() {
+            const el = document.getElementById('settingsModal');
+            el.classList.toggle('hidden');
+            if(!el.classList.contains('hidden')) {
+                renderSettingsList();
+            } else {
+                renderMachineList(); 
+                renderAll();
+            }
+        }
+
+        function renderSettingsList() {
+            const list = document.getElementById('settingsList');
+            list.innerHTML = '';
+            const machines = getOrderedMachines();
+
+            machines.forEach((m, index) => {
+                const div = document.createElement('div');
+                div.className = "flex items-center justify-between bg-gray-700 p-2 rounded gap-2";
+                const isChecked = visibleMachines[m.id];
+                
+                const visBtn = `
+                    <button onclick="toggleVisibility('${m.id}')" class="w-8 h-5 rounded-full transition-colors flex items-center p-0.5 ${isChecked ? 'bg-green-500 justify-end' : 'bg-gray-500 justify-start'}">
+                        <div class="w-4 h-4 rounded-full bg-white shadow-md"></div>
+                    </button>
+                    ${isChecked ? '<i class="fas fa-eye text-[10px] text-gray-400 w-3"></i>' : '<i class="fas fa-eye-slash text-[10px] text-gray-500 w-3"></i>'}
+                `;
+
+                const isFirst = index === 0;
+                const isLast = index === machines.length - 1;
+                const orderBtns = `
+                    <div class="flex flex-col gap-0.5">
+                        <button onclick="moveItem('${m.id}', -1)" ${isFirst ? 'disabled class="opacity-30"' : ''} class="w-5 h-4 bg-gray-600 rounded flex items-center justify-center hover:bg-gray-500"><i class="fas fa-caret-up text-xs"></i></button>
+                        <button onclick="moveItem('${m.id}', 1)" ${isLast ? 'disabled class="opacity-30"' : ''} class="w-5 h-4 bg-gray-600 rounded flex items-center justify-center hover:bg-gray-500"><i class="fas fa-caret-down text-xs"></i></button>
+                    </div>
+                `;
+
+                div.innerHTML = `
+                    <div class="flex items-center gap-2 flex-1">
+                        ${orderBtns}
+                        <span class="text-xs font-bold ${isChecked ? 'text-gray-200' : 'text-gray-500'}">${m.name}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        ${visBtn}
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function toggleVisibility(id) {
+            visibleMachines[id] = !visibleMachines[id];
+            savePrefs();
+            renderSettingsList();
+        }
+
+        function moveItem(id, direction) {
+            const currentIndex = machineOrder.indexOf(id);
+            if (currentIndex < 0) return;
+            const newIndex = currentIndex + direction;
+
+            if (newIndex >= 0 && newIndex < machineOrder.length) {
+                const temp = machineOrder[newIndex];
+                machineOrder[newIndex] = machineOrder[currentIndex];
+                machineOrder[currentIndex] = temp;
+                savePrefs();
+                renderSettingsList();
+            }
+        }
+
+        // --- 5. RENDER MAIN LIST ---
+        function init() {
+            updateDateUI();
+            loadData();
+            renderMachineList();
+            renderAll();
+        }
+
+        function renderMachineList() {
+            const container = document.getElementById('machineList');
+            container.innerHTML = '';
+
+            const orderedMachines = getOrderedMachines();
+            const activeMachines = orderedMachines.filter(m => visibleMachines[m.id]);
+
+            activeMachines.forEach(m => {
+                const div = document.createElement('div');
+                div.className = "machine-card bg-gray-800 rounded-lg p-1.5 border border-gray-700"; 
+                
+                const currentWeight = currentWeights[m.id] || 20;
+                const isCardio = m.unit === 'km';
+
+                // Compact Layout
+                div.innerHTML = `
+                    <div class="flex justify-between items-center mb-0.5">
+                        <div class="flex items-center gap-1.5">
+                            <a href="${m.videoUrl}" target="_blank" class="w-6 h-6 rounded-full bg-gray-700 flex items-center justify-center text-yellow-400 hover:bg-gray-600 transition-colors relative group hide-on-screenshot">
+                                <i class="fas ${m.icon} text-[10px]"></i>
+                                <span class="absolute -bottom-1 -right-1 bg-red-600 text-white text-[6px] px-1 rounded-full"><i class="fas fa-play"></i></span>
+                            </a>
+                            <div>
+                                <a href="${m.videoUrl}" target="_blank" class="machine-card-name font-bold text-xs hover:text-yellow-400 transition-colors leading-none block pointer-events-none-on-ss">${m.name}</a>
+                                <div class="text-[8px] text-gray-400 badge-part mt-0.5 hide-on-screenshot">${m.part}</div>
+                            </div>
+                        </div>
+                        
+                        <!-- Weight Control -->
+                        ${!isCardio ? `
+                        <div class="flex items-center gap-0.5 hide-on-screenshot">
+                             <button onclick="updateWeight('${m.id}', -5)" class="w-5 h-5 rounded bg-gray-700 text-gray-400 text-[9px] btn-active flex items-center justify-center"><i class="fas fa-minus"></i></button>
+                             <div class="text-[9px] font-mono text-center w-7"><span id="w-disp-${m.id}">${currentWeight}</span>kg</div>
+                             <button onclick="updateWeight('${m.id}', 5)" class="w-5 h-5 rounded bg-gray-700 text-gray-400 text-[9px] btn-active flex items-center justify-center"><i class="fas fa-plus"></i></button>
+                        </div>` : `<div class="w-16 hide-on-screenshot"></div>`}
+                    </div>
+                    
+                    <div class="flex justify-between items-center bg-gray-900/50 rounded p-1 machine-card-bg-reset">
+                         <!-- Screenshot only view for weight -->
+                         <div class="hidden screenshot-only text-sm text-gray-400 font-mono" id="ss-weight-${m.id}">
+                            ${!isCardio ? currentWeight + 'kg' : ''}
+                         </div>
+
+                        <!-- Controls -->
+                        <div class="flex items-center gap-2 w-full justify-end hide-on-screenshot">
+                            <button onclick="updateCount('${m.id}', -1)" class="w-8 h-6 rounded bg-gray-700 text-gray-300 hover:bg-gray-600 font-bold flex items-center justify-center btn-active"><i class="fas fa-minus text-[9px]"></i></button>
+                            <span id="count-${m.id}" class="w-8 text-center font-mono font-bold text-sm">0</span>
+                            <span class="text-[8px] text-gray-500 w-3">${m.unit}</span>
+                            <button onclick="updateCount('${m.id}', 1)" class="w-8 h-6 rounded bg-yellow-500 text-black font-bold flex items-center justify-center hover:bg-yellow-400 shadow btn-active"><i class="fas fa-plus text-[9px]"></i></button>
+                        </div>
+
+                        <!-- Screenshot only total -->
+                        <div class="hidden machine-card-val font-bold font-mono text-yellow-400 screenshot-only" id="ss-count-${m.id}">
+                            0 <span class="text-[10px] text-gray-500">${m.unit}</span>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateWeight(id, delta) {
+            if (!currentWeights[id]) currentWeights[id] = 20;
+            currentWeights[id] += delta;
+            if (currentWeights[id] < 0) currentWeights[id] = 0;
+            
+            const el = document.getElementById(`w-disp-${id}`);
+            if(el) el.innerText = currentWeights[id];
+            
+            const ssW = document.getElementById(`ss-weight-${id}`);
+            if(ssW) ssW.innerText = currentWeights[id] + 'kg';
+
+            saveData();
+            // Weight changes can affect calorie display in header, so we need to renderAll if that calc is dynamic
+            renderAll(); 
+        }
+
+        function updateCount(id, delta) {
+            if (!currentData[id]) currentData[id] = 0;
+            currentData[id] += delta;
+            if (currentData[id] < 0) currentData[id] = 0;
+            saveData();
+            renderAll();
+        }
+
+        function renderAll() {
+            const activeMachines = getOrderedMachines().filter(m => visibleMachines[m.id]);
+            const showAllOnSS = document.getElementById('showAllItemsToggle').checked;
+
+            activeMachines.forEach(m => {
+                const val = currentData[m.id] || 0;
+                
+                const countEl = document.getElementById(`count-${m.id}`);
+                if(countEl) countEl.innerText = val;
+                
+                const ssEl = document.getElementById(`ss-count-${m.id}`);
+                const ssW = document.getElementById(`ss-weight-${m.id}`);
+                
+                if(ssEl) {
+                    if (val > 0) ssEl.innerHTML = `${val} <span class="text-xs text-gray-500">${m.unit}</span>`;
+                    else ssEl.innerHTML = `<span class="text-xs text-gray-600">-</span>`;
+                }
+                if(ssW && m.unit !== 'km') ssW.innerText = (currentWeights[m.id]||20) + 'kg';
+                
+                if (isScreenshotMode) {
+                   // If showAllOnSS is unchecked (false), visible only if val > 0.
+                   // If showAllOnSS is checked (true), visible always.
+                   const isVisible = val > 0 || showAllOnSS; 
+                   
+                   const row = ssEl ? ssEl.closest('.machine-card') : null;
+                   
+                   if(row) {
+                       if(isVisible) {
+                           row.style.display = 'block';
+                           ssEl.style.display = 'block';
+                           if(ssW) ssW.style.display = 'block';
+                           
+                           // Dim 0-count items slightly
+                           if(val === 0) {
+                               row.classList.add('inactive-card');
+                               ssEl.classList.remove('text-yellow-400');
+                               ssEl.classList.add('text-gray-500');
+                           } else {
+                               row.classList.remove('inactive-card');
+                               ssEl.classList.add('text-yellow-400');
+                               ssEl.classList.remove('text-gray-500');
+                           }
+                       } else {
+                           row.style.display = 'none';
+                       }
+                   }
+                }
+            });
+
+            // Stats Logic (Calories calculated based on 52kg Male standard)
+            let totalSets = 0; 
+            let totalCals = 0;
+            let muscleHits = {};
+
+            machinesSource.forEach(m => {
+                const count = currentData[m.id] || 0;
+                const weight = currentWeights[m.id] || 20;
+
+                if (count > 0) {
+                    totalSets += count; 
+                    
+                    // Calorie Calc (52kg)
+                    // Treadmill: ~1kcal/kg/km * 52 * 0.95 (walking/jogging mix efficiency)
+                    // Bike: ~0.35kcal/kg/km * 52
+                    // Strength: Base 2.0kcal/set + (Weight * 0.09) per set. (20kg->3.8kcal, 50kg->6.5kcal)
+                    
+                    let cals = 0;
+                    if (m.id === 'treadmill') {
+                        cals = count * USER_WEIGHT * 0.95; 
+                    } else if (m.id === 'bike') {
+                        cals = count * USER_WEIGHT * 0.35;
+                    } else {
+                        // Strength
+                        cals = count * (2.0 + (weight * 0.09));
+                    }
+                    totalCals += cals;
+
+                    m.muscles.forEach(mus => {
+                        muscleHits[mus] = (muscleHits[mus] || 0) + count;
+                    });
+                }
+            });
+
+            document.getElementById('totalSets').innerText = totalSets;
+            document.getElementById('totalCals2').innerText = Math.round(totalCals);
+
+            // Visualizer
+            document.querySelectorAll('.muscle-group').forEach(el => el.style.fill = '#374151');
+            Object.keys(muscleHits).forEach(musId => {
+                const el = document.getElementById(musId);
+                const hits = muscleHits[musId];
+                if (el) {
+                    if (hits >= 4) el.style.fill = '#ef4444';
+                    else if (hits >= 2) el.style.fill = '#facc15';
+                    else el.style.fill = '#3b82f6';
+                }
+            });
+
+            // Weekly
+            const weeklyStats = calculateWeeklyStats();
+            ['Upper', 'Lower', 'Core', 'Cardio'].forEach(cat => {
+                const val = weeklyStats[cat];
+                const target = WEEKLY_TARGETS[cat];
+                const pct = Math.min((val / target) * 100, 100); 
+                document.getElementById(`wk-${cat.toLowerCase()}`).innerText = val;
+                const bar = document.getElementById(`bar-${cat.toLowerCase()}`);
+                bar.style.width = pct + '%';
+                if(val >= target) {
+                    bar.classList.remove('bg-blue-400', 'bg-purple-400', 'bg-yellow-400', 'bg-green-400');
+                    bar.classList.add('bg-white'); 
+                } else {
+                    bar.classList.remove('bg-white');
+                    if(cat === 'Upper') bar.classList.add('bg-blue-400');
+                    if(cat === 'Lower') bar.classList.add('bg-purple-400');
+                    if(cat === 'Core') bar.classList.add('bg-yellow-400');
+                    if(cat === 'Cardio') bar.classList.add('bg-green-400');
+                }
+            });
+        }
+
+        // --- 6. SCREENSHOT MODE ---
+        let isScreenshotMode = false;
+        
+        function toggleScreenshotMode() {
+            isScreenshotMode = !isScreenshotMode;
+            const body = document.body;
+            const fab = document.getElementById('fab');
+            const msg = document.getElementById('screenshotMsg');
+            const ssHeader = document.getElementById('ssHeader');
+            const visuals = document.getElementById('visualsContainer');
+            
+            if (isScreenshotMode) {
+                body.classList.add('screenshot-mode');
+                fab.innerHTML = '<i class="fas fa-times"></i>';
+                fab.classList.remove('bg-yellow-400', 'text-gray-900');
+                fab.classList.add('bg-gray-700', 'text-white');
+                msg.style.display = 'block';
+                ssHeader.classList.remove('hidden');
+                
+                // Set default toggle to unchecked (Hide inactive) as requested in latest turn
+                document.getElementById('showAllItemsToggle').checked = false;
+                
+                toggleSSView();
+                renderAll();
+            } else {
+                body.classList.remove('screenshot-mode');
+                fab.innerHTML = '<i class="fas fa-camera"></i>';
+                fab.classList.add('bg-yellow-400', 'text-gray-900');
+                fab.classList.remove('bg-gray-700', 'text-white');
+                msg.style.display = 'none';
+                ssHeader.classList.add('hidden');
+                
+                // Restore visuals
+                document.getElementById('bodyMapCard').style.display = 'flex';
+                document.getElementById('statsCard').style.display = 'flex';
+                visuals.style.width = 'auto';
+
+                // Remove inactive styles
+                document.querySelectorAll('.machine-card').forEach(el => {
+                    el.classList.remove('inactive-card');
+                });
+
+                renderMachineList(); 
+                renderAll();
+            }
+        }
+
+        function toggleSSView() {
+            if(!isScreenshotMode) return;
+            
+            const showBody = document.getElementById('showBodyToggle').checked;
+            const showGraph = document.getElementById('showGraphToggle').checked;
+            
+            const bodyCard = document.getElementById('bodyMapCard');
+            const statsCard = document.getElementById('statsCard');
+            const visuals = document.getElementById('visualsContainer');
+
+            bodyCard.style.display = showBody ? 'flex' : 'none';
+            statsCard.style.display = showGraph ? 'flex' : 'none';
+            
+            if(showBody && showGraph) {
+                bodyCard.style.width = '50%';
+                statsCard.style.width = '50%';
+            } else if (showBody) {
+                bodyCard.style.width = '100%';
+            } else if (showGraph) {
+                statsCard.style.width = '100%';
+            }
+        }
+
+        // Start
+        init();
+
+    </script>
+</body>
+</html>
